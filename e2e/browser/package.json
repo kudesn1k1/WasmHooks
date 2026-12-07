@@ -1,0 +1,7 @@
+{
+  "name": "wasmhooks-browser-acceptance",
+  "private": true,
+  "dependencies": {
+    "playwright": "1.60.0"
+  }
+}

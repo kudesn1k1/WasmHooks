@@ -99,6 +99,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Checkout'
+          headers:
+            X-Request-ID:
+              description: Ключ вызова скидки в журнале исполнителя.
+              schema:
+                type: string
+                format: uuid
         '404':
           description: Магазин, покупатель или товар не найден
           content:

@@ -81,6 +81,8 @@ describe('storefront', () => {
 
 		const result = within(await screen.findByRole('status'));
 		expect(result.getByText('Скидка 10%')).toBeInTheDocument();
+		expect(result.getByText('ok')).toBeInTheDocument();
+		expect(result.getByText('fallback=false')).toBeInTheDocument();
 		expect(result.getByText(/^900\s₽$/)).toBeInTheDocument();
 		expect(result.getByText(/^-90\s₽$/)).toBeInTheDocument();
 		expect(result.getByText(/^810\s₽$/)).toBeInTheDocument();
@@ -127,7 +129,10 @@ describe('storefront', () => {
 		).toBeInTheDocument();
 		await screen.findByRole('option', { name: 'Новый покупатель' });
 		await user.click(screen.getByRole('button', { name: 'Рассчитать итог' }));
-		expect(await screen.findByRole('status')).toHaveTextContent('Магазин пока не подключил скидки');
+		const result = await screen.findByRole('status');
+		expect(result).toHaveTextContent('Магазин пока не подключил скидки');
+		expect(result).toHaveTextContent('no_handler');
+		expect(result).toHaveTextContent('fallback=true');
 	});
 
 	it('shows the total and a zero discount when the hook times out', async () => {
@@ -171,6 +176,7 @@ describe('storefront', () => {
 		const result = within(await screen.findByRole('status'));
 		expect(result.getByText(/^0\s₽$/)).toBeInTheDocument();
 		expect(result.getByText('timeout')).toBeInTheDocument();
+		expect(result.getByText('fallback=true')).toBeInTheDocument();
 		expect(result.getAllByText(/^450\s₽$/)).toHaveLength(2);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});

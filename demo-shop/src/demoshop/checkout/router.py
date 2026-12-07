@@ -1,4 +1,6 @@
-from fastapi import APIRouter
+from uuid import uuid4
+
+from fastapi import APIRouter, Response
 
 from demoshop.checkout.schemas import Checkout, CheckoutRequest
 from demoshop.checkout.service import CheckoutService
@@ -21,11 +23,21 @@ def build_router(service: CheckoutService) -> APIRouter:
         ),
         # 422 replaces FastAPI's own HTTPValidationError shape, which this API never returns.
         responses={
+            200: {
+                "headers": {
+                    "X-Request-ID": {
+                        "description": "Ключ вызова скидки в журнале исполнителя.",
+                        "schema": {"type": "string", "format": "uuid"},
+                    }
+                }
+            },
             404: problem_doc("Магазин, покупатель или товар не найден"),
             422: problem_doc("Некорректное тело запроса"),
         },
     )
-    async def checkout(shop_id: str, body: CheckoutRequest) -> Checkout:
-        return await service.checkout(shop_id, body)
+    async def checkout(shop_id: str, body: CheckoutRequest, response: Response) -> Checkout:
+        request_id = str(uuid4())
+        response.headers["X-Request-ID"] = request_id
+        return await service.checkout(shop_id, body, request_id)
 
     return router

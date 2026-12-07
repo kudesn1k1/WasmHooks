@@ -173,6 +173,37 @@ def probe_module(wasm, run_id):
     return wasm + bytes([0, len(payload)]) + payload
 
 
+def register_binding(base, key, tenant, binary, percent):
+    digest = "sha256:" + hashlib.sha256(binary).hexdigest()
+    request("POST", base + "/tenants", key, {"external_id": tenant, "name": tenant,
+            "rate_limit_rps": 100}, statuses=(201, 409))
+    token = request("POST", f"{base}/tenants/{tenant}/console-sessions", key,
+                    statuses=(201,))[1]["token"]
+    hook = f"{base}/tenant/hooks/{HOOK}"
+    boundary = "M3" + uuid4().hex
+    part = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+            'filename="discount.wasm"\r\nContent-Type: application/wasm\r\n\r\n').encode()
+    body = part + binary + f"\r\n--{boundary}--\r\n".encode()
+    status, module = request("POST", hook + "/modules", token, body,
+                             f"multipart/form-data; boundary={boundary}", (201, 409))
+    if status == 409:
+        versions = request("GET", hook + "/modules", token)[1]["items"]
+        module = next((m for m in versions if m["content_hash"] == digest), None)
+        require(module, f"{tenant}: upload conflict without module {digest}")
+    require(module["content_hash"] == digest, f"{tenant}: uploaded hash mismatch")
+
+    def validated():
+        versions = request("GET", hook + "/modules", token)[1]["items"]
+        version = next((m for m in versions if m["id"] == module["id"]), None)
+        if version and version["status"] in {"rejected", "archived"}:
+            raise ValueError(f"{tenant} validation failed: {version['validation_report']}")
+        return version and version["status"] == "validated"
+
+    wait_for(f"{tenant} validation", 60, validated)
+    request("PUT", hook + "/binding", token, {"active_module_id": module["id"],
+            "config": {"percent": str(percent), "threshold": "1000"}})
+    return {"module_hash": digest, "percent": percent}
+
 class Platform:
     def __init__(self, args):
         self.args = args
@@ -224,40 +255,8 @@ class Platform:
         for index, tenant in enumerate([*SHOPS, *(t for bucket in per_owner.values() for t in bucket)]):
             percent = SHOPS[tenant][2] if tenant in SHOPS else 11 + index % 30
             binary = probe_module(wasm, self.run_id) if tenant == probe else wasm
-            self.bindings[tenant] = self.register_binding(tenant, binary, percent)
+            self.bindings[tenant] = register_binding(base, self.key, tenant, binary, percent)
         return victim, probe
-
-    def register_binding(self, tenant, binary, percent):
-        base = self.args.cp_url + "/api/v1"
-        digest = "sha256:" + hashlib.sha256(binary).hexdigest()
-        request("POST", base + "/tenants", self.key, {"external_id": tenant, "name": tenant,
-                "rate_limit_rps": 100}, statuses=(201, 409))
-        token = request("POST", f"{base}/tenants/{tenant}/console-sessions", self.key,
-                        statuses=(201,))[1]["token"]
-        hook = f"{base}/tenant/hooks/{HOOK}"
-        boundary = "M3" + uuid4().hex
-        part = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
-                'filename="discount.wasm"\r\nContent-Type: application/wasm\r\n\r\n').encode()
-        body = part + binary + f"\r\n--{boundary}--\r\n".encode()
-        status, module = request("POST", hook + "/modules", token, body,
-                                 f"multipart/form-data; boundary={boundary}", (201, 409))
-        if status == 409:
-            versions = request("GET", hook + "/modules", token)[1]["items"]
-            module = next((m for m in versions if m["content_hash"] == digest), None)
-            require(module, f"{tenant}: upload conflict without module {digest}")
-        require(module["content_hash"] == digest, f"{tenant}: uploaded hash mismatch")
-
-        def validated():
-            versions = request("GET", hook + "/modules", token)[1]["items"]
-            version = next((m for m in versions if m["id"] == module["id"]), None)
-            if version and version["status"] in {"rejected", "archived"}:
-                raise ValueError(f"{tenant} validation failed: {version['validation_report']}")
-            return version and version["status"] == "validated"
-
-        wait_for(f"{tenant} validation", 60, validated)
-        request("PUT", hook + "/binding", token, {"active_module_id": module["id"],
-                "config": {"percent": str(percent), "threshold": "1000"}})
-        return {"module_hash": digest, "percent": percent}
 
     def verify_replacement_probe(self, pods, replacement):
         for index in range(1024):
@@ -268,7 +267,7 @@ class Platform:
             raise ValueError(f"could not find a pair owned by replacement {replacement}")
 
         wasm = (ROOT / "dataplane/testdata/wasm/discount.wasm").read_bytes()
-        binding = self.register_binding(tenant, wasm, 11)
+        binding = register_binding(self.args.cp_url + "/api/v1", self.key, tenant, wasm, 11)
         pending = []
 
         def active_call():

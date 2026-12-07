@@ -31,7 +31,7 @@ function DiscountNote({ discount }: { discount: Checkout["discount"] }) {
           <p className="text-muted-foreground text-xs">
             {discount.outcome === "no_handler"
               ? "Магазин пока не подключил скидки. Итог рассчитан по ценам каталога."
-              : <>Итог рассчитан по ценам каталога. Исход хука: <code>{discount.outcome}</code>.</>}
+              : "Скрипт скидки не выполнился. Итог рассчитан по ценам каталога."}
           </p>
         </div>
       </div>
@@ -67,7 +67,15 @@ function Totals({ subtotal, result }: { subtotal: number; result: Checkout | und
           </div>
         )}
       </dl>
-      {result && <DiscountNote discount={result.discount} />}
+      {result && (
+        <>
+          <DiscountNote discount={result.discount} />
+          <p className="text-muted-foreground text-xs">
+            Исход хука: <code>{result.discount.outcome}</code>
+            {" · "}<code>fallback={String(result.discount.fallback)}</code>
+          </p>
+        </>
+      )}
     </div>
   );
 }

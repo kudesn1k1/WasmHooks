@@ -76,13 +76,17 @@ async def test_invoke_request_follows_the_hook_input_schema(
     client: httpx.AsyncClient, platform: FakePlatform
 ) -> None:
     platform.dataplane = lambda _: discount(10)
-    assert (await client.post(URL, json=CART)).status_code == 200
+    checkout = await client.post(URL, json=CART)
+    assert checkout.status_code == 200
+    request_id = checkout.headers["X-Request-ID"]
+    assert request_id
     [request] = platform.dataplane_requests
     assert request.method == "POST"
     assert str(request.url) == "http://dp/v1/hooks/checkout.discount/invoke"
     assert request.headers["Authorization"] == f"Bearer {API_KEY}"
     assert json.loads(request.content) == {
         "tenant_id": "merchant-a",
+        "idempotency_key": request_id,
         "payload": {"cart_total": 1550.0, "customer": {"id": "c-loyal", "lifetime_spend": 2400.0}},
         # 20 ms below the shop's own cutoff, so that the answer still arrives.
         "deadline_ms": 180,

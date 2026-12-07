@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["discount", "infinite-loop", "memory-bomb", "counter", "guest-error", "echo-config", "bad-output", "http-call"]
+members = ["discount", "discount-v2", "infinite-loop", "memory-bomb", "counter", "guest-error", "echo-config", "bad-output", "http-call"]
 
 [workspace.dependencies]
 extism-pdk = "1.4"

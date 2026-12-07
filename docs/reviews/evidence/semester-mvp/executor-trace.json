@@ -1,0 +1,26 @@
+{
+  "guest_error_v2": {
+    "request_id": "b40919ef-ab94-4f83-969c-58041ab2ce1f",
+    "time": "2026-12-07T06:52:04.736063931Z",
+    "tenant": "merchant-a",
+    "hook": "checkout.discount",
+    "module_hash": "sha256:d67959284166b92307f7cd241a352c13afbeba33f5bef2ec099e62a351a783be",
+    "config_version": 1,
+    "executor": "executor-65b767f8d5-n7wwx",
+    "outcome": "handler_error",
+    "reason": "guest_error",
+    "duration_ms": 2.695036
+  },
+  "rollback_v1": {
+    "request_id": "91a90b81-754a-465b-959a-536ea6dea38c",
+    "time": "2026-12-07T06:52:09.396735721Z",
+    "tenant": "merchant-a",
+    "hook": "checkout.discount",
+    "module_hash": "sha256:98b492d56a82f1eac35ffdbe40aad805eeead43ecc3f149274c8b2c1b8d9cf7a",
+    "config_version": 1,
+    "executor": "executor-65b767f8d5-n7wwx",
+    "outcome": "ok",
+    "reason": null,
+    "duration_ms": 1.02087
+  }
+}

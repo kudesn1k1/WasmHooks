@@ -56,10 +56,11 @@ class InvokeClient:
         )
 
     async def invoke(
-        self, hook: str, tenant_id: str, payload: dict[str, Any], deadline_ms: int
+        self, hook: str, tenant_id: str, payload: dict[str, Any], deadline_ms: int, request_id: str
     ) -> InvokeResponse:
         body = {
             "tenant_id": tenant_id,
+            "idempotency_key": request_id,
             "payload": payload,
             "deadline_ms": max(1, deadline_ms - _NETWORK_MARGIN_MS),
         }

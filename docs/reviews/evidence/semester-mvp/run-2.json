@@ -1,0 +1,161 @@
+{
+  "started_at": "2026-12-07T06:51:45.955Z",
+  "browser": "Chromium 148.0.7778.96",
+  "steps": [
+    {
+      "step": "baseline",
+      "elapsed_ms": 2282,
+      "shop": "merchant-a",
+      "customer": "c-loyal",
+      "product": "tea-sencha",
+      "quantity": 1,
+      "total_kopecks": 45000,
+      "percent": 0,
+      "outcome": "no_handler",
+      "fallback": true,
+      "request_id": "03bf16b1-a75b-4487-9ca8-2b0e9591105b",
+      "visible": "Товары 450 ₽ Скидка 0 ₽ Итого 450 ₽ Расчёт без скидки Магазин пока не подключил скидки. Итог рассчитан по ценам каталога. Исход хука: no_handler · fallback=true"
+    },
+    {
+      "step": "control_before",
+      "elapsed_ms": 4462,
+      "shop": "merchant-b",
+      "customer": "c-loyal",
+      "product": "coffee-ethiopia",
+      "quantity": 1,
+      "total_kopecks": 66750,
+      "percent": 25,
+      "outcome": "ok",
+      "fallback": false,
+      "request_id": "158c1fe6-37a5-4de0-b9b7-d5b8584f0719",
+      "visible": "Товары 890 ₽ Скидка 25% -222,5 ₽ Итого 667,5 ₽ Скидка постоянного покупателя Исход хука: ok · fallback=false"
+    },
+    {
+      "step": "validate_v1",
+      "elapsed_ms": 9216,
+      "file": "discount.wasm",
+      "hash": "sha256:98b492d56a82f1eac35ffdbe40aad805eeead43ecc3f149274c8b2c1b8d9cf7a",
+      "visible": "98b492d56a82 Проверка пройдена Не активна Активировать"
+    },
+    {
+      "step": "activate_v1",
+      "elapsed_ms": 12292,
+      "hash": "sha256:98b492d56a82f1eac35ffdbe40aad805eeead43ecc3f149274c8b2c1b8d9cf7a",
+      "snapshot_version": 19,
+      "pods": [
+        "executor-65b767f8d5-2q89c",
+        "executor-65b767f8d5-fl6mk",
+        "executor-65b767f8d5-n7wwx",
+        "gateway-59f98f8946-txdc9"
+      ],
+      "propagation_wait_ms": 2639,
+      "visible": "Активная версия: 98b492d56a82"
+    },
+    {
+      "step": "discount_v1",
+      "elapsed_ms": 12428,
+      "shop": "merchant-a",
+      "customer": "c-loyal",
+      "product": "tea-sencha",
+      "quantity": 1,
+      "total_kopecks": 40500,
+      "percent": 10,
+      "outcome": "ok",
+      "fallback": false,
+      "request_id": "882ae95e-7631-4231-b150-6cc7946f8a33",
+      "visible": "Товары 450 ₽ Скидка 10% -45 ₽ Итого 405 ₽ Скидка постоянного покупателя Исход хука: ok · fallback=false"
+    },
+    {
+      "step": "validate_v2",
+      "elapsed_ms": 15222,
+      "file": "discount-v2.wasm",
+      "hash": "sha256:d67959284166b92307f7cd241a352c13afbeba33f5bef2ec099e62a351a783be",
+      "visible": "d67959284166 Проверка пройдена Не активна Активировать"
+    },
+    {
+      "step": "activate_v2",
+      "elapsed_ms": 18623,
+      "hash": "sha256:d67959284166b92307f7cd241a352c13afbeba33f5bef2ec099e62a351a783be",
+      "snapshot_version": 20,
+      "pods": [
+        "executor-65b767f8d5-2q89c",
+        "executor-65b767f8d5-fl6mk",
+        "executor-65b767f8d5-n7wwx",
+        "gateway-59f98f8946-txdc9"
+      ],
+      "propagation_wait_ms": 2947,
+      "visible": "Активная версия: d67959284166"
+    },
+    {
+      "step": "guest_error_v2",
+      "elapsed_ms": 18946,
+      "shop": "merchant-a",
+      "customer": "c-loyal",
+      "product": "tea-sencha",
+      "quantity": 1,
+      "total_kopecks": 45000,
+      "percent": 0,
+      "outcome": "handler_error",
+      "fallback": true,
+      "request_id": "b40919ef-ab94-4f83-969c-58041ab2ce1f",
+      "visible": "Товары 450 ₽ Скидка 0 ₽ Итого 450 ₽ Расчёт без скидки Скрипт скидки не выполнился. Итог рассчитан по ценам каталога. Исход хука: handler_error · fallback=true"
+    },
+    {
+      "step": "control_during_error",
+      "elapsed_ms": 19164,
+      "shop": "merchant-b",
+      "customer": "c-loyal",
+      "product": "coffee-ethiopia",
+      "quantity": 1,
+      "total_kopecks": 66750,
+      "percent": 25,
+      "outcome": "ok",
+      "fallback": false,
+      "request_id": "ec3b777a-da7b-4262-bfc0-d20e18ee73ae",
+      "visible": "Товары 890 ₽ Скидка 25% -222,5 ₽ Итого 667,5 ₽ Скидка постоянного покупателя Исход хука: ok · fallback=false"
+    },
+    {
+      "step": "reactivate_v1",
+      "elapsed_ms": 23358,
+      "hash": "sha256:98b492d56a82f1eac35ffdbe40aad805eeead43ecc3f149274c8b2c1b8d9cf7a",
+      "snapshot_version": 21,
+      "pods": [
+        "executor-65b767f8d5-2q89c",
+        "executor-65b767f8d5-fl6mk",
+        "executor-65b767f8d5-n7wwx",
+        "gateway-59f98f8946-txdc9"
+      ],
+      "propagation_wait_ms": 3637,
+      "visible": "Активная версия: 98b492d56a82"
+    },
+    {
+      "step": "rollback_v1",
+      "elapsed_ms": 23512,
+      "shop": "merchant-a",
+      "customer": "c-loyal",
+      "product": "tea-sencha",
+      "quantity": 1,
+      "total_kopecks": 40500,
+      "percent": 10,
+      "outcome": "ok",
+      "fallback": false,
+      "request_id": "91a90b81-754a-465b-959a-536ea6dea38c",
+      "visible": "Товары 450 ₽ Скидка 10% -45 ₽ Итого 405 ₽ Скидка постоянного покупателя Исход хука: ok · fallback=false"
+    },
+    {
+      "step": "control_after",
+      "elapsed_ms": 23684,
+      "shop": "merchant-b",
+      "customer": "c-loyal",
+      "product": "coffee-ethiopia",
+      "quantity": 1,
+      "total_kopecks": 66750,
+      "percent": 25,
+      "outcome": "ok",
+      "fallback": false,
+      "request_id": "f2687af8-41ca-45bc-a616-cff11972ea88",
+      "visible": "Товары 890 ₽ Скидка 25% -222,5 ₽ Итого 667,5 ₽ Скидка постоянного покупателя Исход хука: ok · fallback=false"
+    }
+  ],
+  "duration_ms": 23684
+}

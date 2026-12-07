@@ -41,8 +41,8 @@ def platform_credentials():
             "CP_S3_SECRET_KEY": storage, "MINIO_ROOT_PASSWORD": storage, "WASMHOOKS_S3_SECRET_KEY": storage}
 
 
-def get_or_create_secret(env, name, generate):
-    existing = command([*KUBE, "get", "secret", name, "--ignore-not-found", "-o", "json"], env=env, capture=True)
+def get_or_create_secret(env, name, generate, kube=KUBE):
+    existing = command([*kube, "get", "secret", name, "--ignore-not-found", "-o", "json"], env=env, capture=True)
     if existing:
         return {k: base64.b64decode(v).decode() for k, v in json.loads(existing)["data"].items()}
     values = generate()
@@ -50,7 +50,7 @@ def get_or_create_secret(env, name, generate):
                 "type": "Opaque", "stringData": values}
     # Pass secret material solely on stdin. kubectl create also avoids the plaintext
     # last-applied annotation that a client-side apply of stringData would create.
-    command([*KUBE, "create", "-f", "-"], env=env, stdin=json.dumps(manifest))
+    command([*kube, "create", "-f", "-"], env=env, stdin=json.dumps(manifest))
     return values
 
 
@@ -67,8 +67,8 @@ def build_and_load(args, env):
 
 
 @contextmanager
-def forward(service, port, env):
-    process = subprocess.Popen([*KUBE, "port-forward", "--address", "127.0.0.1", "svc/" + service, f":{port}"],
+def forward(service, port, env, kube=KUBE):
+    process = subprocess.Popen([*kube, "port-forward", "--address", "127.0.0.1", "svc/" + service, f":{port}"],
                                env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, encoding="utf-8")
     ready = Queue()
@@ -101,7 +101,8 @@ def forward(service, port, env):
         process.stdout.close()
 
 
-def provision(args, env):
+def provision(args, env, namespace_name=NAMESPACE):
+    kube = ["kubectl", "--context", CONTEXT, "--namespace", namespace_name]
     kconfig = Path(env["KUBECONFIG"])
     if CLUSTER not in command(["kind", "get", "clusters"], capture=True, env=env).splitlines():
         command(["kind", "create", "cluster", "--name", CLUSTER, "--image", NODE_IMAGE, "--wait", "180s",
@@ -110,15 +111,15 @@ def provision(args, env):
         # Never change the user's current kubectl context.
         kconfig.write_text(command(["kind", "get", "kubeconfig", "--name", CLUSTER], capture=True, env=env)
                            + "\n", encoding="utf-8")
-    schedulable_nodes(json.loads(command([*KUBE, "get", "nodes", "-o", "json"], env=env, capture=True))["items"])
+    schedulable_nodes(json.loads(command([*kube, "get", "nodes", "-o", "json"], env=env, capture=True))["items"])
     build_and_load(args, env)
-    namespace = {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": NAMESPACE}}
-    command([*KUBE, "apply", "-f", "-"], env=env, stdin=json.dumps(namespace))
-    platform = get_or_create_secret(env, "m3-platform", platform_credentials)
-    command([*KUBE, "apply", "-f", str(HERE / "storage.yaml")], env=env)
+    namespace = {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": namespace_name}}
+    command([*kube, "apply", "-f", "-"], env=env, stdin=json.dumps(namespace))
+    platform = get_or_create_secret(env, "m3-platform", platform_credentials, kube)
+    command([*kube, "apply", "-f", str(HERE / "storage.yaml")], env=env)
 
     def rollout(name):
-        command([*KUBE, "rollout", "status", "deployment/" + name, "--timeout=240s"], env=env)
+        command([*kube, "rollout", "status", "deployment/" + name, "--timeout=240s"], env=env)
 
     rollout("postgres")
     rollout("minio")
@@ -129,18 +130,18 @@ def provision(args, env):
         image_id = command(["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture=True)
         image_ids[name] = image_id
         manifest = manifest.replace(f"__{name.upper().replace('-', '_')}_IMAGE_ID__", image_id)
-    command([*KUBE, "apply", "-f", "-"], env=env, stdin=manifest)
+    command([*kube, "apply", "-f", "-"], env=env, stdin=manifest)
     rollout("control-plane")
 
     def installation_key():
-        token = command([*KUBE, "exec", "deployment/control-plane", "-c", "control-plane", "--",
+        token = command([*kube, "exec", "deployment/control-plane", "-c", "control-plane", "--",
                          "controlplane", "apikey", "create", "--name", "kind-m3-" + secrets.token_hex(4)],
                         env=env, capture=True)
         if not re.fullmatch(r"whk_[A-Za-z0-9]{32}", token):
             raise ValueError("controlplane apikey create returned an invalid token")
         return {"SHOP_API_KEY": token}
 
-    installation = get_or_create_secret(env, "m3-installation", installation_key)
+    installation = get_or_create_secret(env, "m3-installation", installation_key, kube)
     for name in ("executor", "gateway", "demo-shop"):
         rollout(name)
     env.update(SHOP_API_KEY=installation["SHOP_API_KEY"], WASMHOOKS_INTERNAL_TOKEN=platform["CP_INTERNAL_TOKEN"])

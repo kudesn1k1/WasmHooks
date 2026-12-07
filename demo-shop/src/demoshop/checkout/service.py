@@ -32,12 +32,12 @@ class CheckoutService:
         self._hook = hook
         self._deadline_ms = deadline_ms
 
-    async def checkout(self, shop_id: str, request: CheckoutRequest) -> Checkout:
+    async def checkout(self, shop_id: str, request: CheckoutRequest, request_id: str) -> Checkout:
         shop = self._catalog.shop(shop_id)
         customer = self._catalog.customer(request.customer_id)
         lines = [self._line(shop, item.product_id, item.quantity) for item in request.items]
         subtotal = sum(line.line_total for line in lines)
-        discount = await self._discount(shop, customer, subtotal)
+        discount = await self._discount(shop, customer, subtotal, request_id)
         return Checkout(
             shop_id=shop.id,
             customer_id=customer.id,
@@ -57,7 +57,9 @@ class CheckoutService:
             line_total=product.price * quantity,
         )
 
-    async def _discount(self, shop: Shop, customer: Customer, subtotal: int) -> Discount:
+    async def _discount(
+        self, shop: Shop, customer: Customer, subtotal: int, request_id: str
+    ) -> Discount:
         """Asks the shop's merchant script for a discount. Whatever goes wrong,
         the checkout goes on with the default: no discount."""
         payload = {
@@ -65,7 +67,9 @@ class CheckoutService:
             "customer": {"id": customer.id, "lifetime_spend": customer.lifetime_spend / 100},
         }
         try:
-            response = await self._invoke.invoke(self._hook, shop.id, payload, self._deadline_ms)
+            response = await self._invoke.invoke(
+                self._hook, shop.id, payload, self._deadline_ms, request_id
+            )
         except InvokeFailed as exc:
             logger.error("discount hook failed for %s, no discount applied: %s", shop.id, exc)
             return _no_discount(DiscountOutcome.ERROR)

@@ -41,7 +41,8 @@ class AcceptanceChecks(unittest.TestCase):
     def test_replacement_without_original_pairs_needs_a_logged_invocation(self):
         platform = object.__new__(scenario.Platform)
         platform.run_id = '000000028b'
-        platform.args = SimpleNamespace(gateway_url='http://gateway', convergence_seconds=2, series_rounds=1)
+        platform.args = SimpleNamespace(cp_url='http://cp', gateway_url='http://gateway',
+                                        convergence_seconds=2, series_rounds=1)
         platform.key = 'test'
         platform.bindings = {'original': {'module_hash': 'hash', 'percent': 11}}
         previous = {'original': 'a'}
@@ -55,7 +56,7 @@ class AcceptanceChecks(unittest.TestCase):
             owner = original_owner if tenant == 'original' else ('b' if tenant.endswith('-1') else 'a')
             return dict(members=['a', 'b'], owners=[owner])
 
-        def register(tenant, binary, percent):
+        def register(base, key, tenant, binary, percent):
             registered[tenant] = dict(module_hash='hash', percent=percent)
             return registered[tenant]
 
@@ -73,7 +74,7 @@ class AcceptanceChecks(unittest.TestCase):
             return [e for e in events if e['executor_id'] == pod]
 
         with patch.object(platform, 'diagnostic', diagnostic), patch.object(
-                platform, 'register_binding', register
+                scenario, 'register_binding', register
         ), patch.object(scenario, 'request', invoke), patch.object(scenario, 'pod_logs', logs):
             original_owner = 'b'
             recovered = load.verify_recovered(previous, pods, 'b')

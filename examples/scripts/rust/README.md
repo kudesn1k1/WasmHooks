@@ -1,6 +1,6 @@
 # Rust-скрипты: фикстуры и примеры
 
-Cargo-workspace с восемью скриптами для платформы WasmHooks. Каждый крейт собирается в Extism-плагин (`wasm32-unknown-unknown`, `cdylib`) и экспортирует функцию `handle`. Собранные файлы лежат в `dataplane/testdata/wasm/` и используются контрактным набором песочницы, тестами executor-а, бенчмарками спайка и демо. `discount` заодно служит примером настоящего скрипта.
+Cargo-workspace со скриптами для платформы WasmHooks. Каждый крейт собирается в Extism-плагин (`wasm32-unknown-unknown`, `cdylib`) и экспортирует функцию `handle`. Собранные файлы лежат в `dataplane/testdata/wasm/` и используются контрактным набором песочницы, тестами executor-а, бенчмарками спайка и демо. `discount` заодно служит примером настоящего скрипта.
 
 ABI скрипта не зависит от языка: платформе нужен wasm-модуль с экспортом `handle`, который читает вход и пишет выход через функции хоста Extism (`extism:host/env`). Rust здесь только язык фикстур, в Go-коде data plane нет ничего, что знает про Rust.
 
@@ -11,6 +11,7 @@ ABI скрипта не зависит от языка: платформе ну�
 | Файл | Вход | Выход / поведение |
 |---|---|---|
 | `discount.wasm` | `{"cart_total": number, "customer": {"id": string, "lifetime_spend": number}}` | Конфиг `threshold` (число строкой, по умолчанию `"1000"`), `percent` (по умолчанию `"10"`). `{"result": {"discount_percent": P, "reason": "loyal_customer"}, "effects": []}` если `lifetime_spend >= threshold`, иначе `{"result": {"discount_percent": 0, "reason": "none"}, "effects": []}`. Логирует `info!("discount computed: {}", p)`. |
+| `discount-v2.wasm` | Как у `discount.wasm` | Для покупателя `c-loyal` с корзиной ровно 450 ₽ возвращает ошибку PDK. Для остальных заказов действует та же скидка, что в V1. |
 | `infinite-loop.wasm` | любой | Бесконечный цикл, который компилятор не может удалить (`std::hint::black_box`). |
 | `memory-bomb.wasm` | любой | Растит `Vec<Vec<u8>>` блоками по 1 МиБ с `black_box`, пока аллокатор не упадёт. |
 | `counter.wasm` | любой | Статический `AtomicU64`, инкремент, выход `{"result": {"count": N}, "effects": []}`. |
