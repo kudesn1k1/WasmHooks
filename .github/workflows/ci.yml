@@ -106,6 +106,24 @@ jobs:
           uv run demoshop openapi > /tmp/demo-shop.openapi.yaml
           diff -u ../api/demo-shop.openapi.yaml /tmp/demo-shop.openapi.yaml
 
+  sdk-python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/python
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: sdk/python/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy
+      - run: uv run pytest -q
+
   e2e:
     runs-on: ubuntu-latest
     steps:

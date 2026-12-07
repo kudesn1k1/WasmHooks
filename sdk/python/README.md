@@ -52,11 +52,11 @@ if res.fallback:
 class HookClient:
     def __init__(
         self,
-        base_url: str,                 # публичный адрес data plane, например http://dataplane:8080
-        api_key: str,                  # ключ установки whk_...
+        base_url: str,  # публичный адрес data plane, например http://dataplane:8080
+        api_key: str,  # ключ установки whk_...
         *,
-        raise_on_misuse: bool = False, # True: ошибки оператора (400/401/404/413) — исключение
-        retry_base_ms: int = 10,       # база экспоненциального бэкоффа повторов
+        raise_on_misuse: bool = False,  # True: ошибки оператора (400/401/404/413) — исключение
+        retry_base_ms: int = 10,  # база экспоненциального бэкоффа повторов
         transport: httpx.AsyncBaseTransport | None = None,  # для тестов
     ) -> None: ...
 
@@ -81,14 +81,14 @@ class Outcome(StrEnum):
 
 @dataclass(frozen=True)
 class InvokeResult(Generic[T]):
-    value: dict[str, Any] | T       # result скрипта при ok, иначе default
+    value: dict[str, Any] | T  # result скрипта при ok, иначе default
     outcome: Outcome
-    fallback: bool                  # True — вернули default
-    error: str | None               # текст ошибки data plane или SDK
-    effects: tuple[Effect, ...]     # только при ok
-    duration_ms: int | None         # время в data plane по его ответу
-    module_hash: str | None         # sha256:<hex>, если скрипт запускался
-    attempts: int                   # сколько запросов отправлено
+    fallback: bool  # True — вернули default
+    error: str | None  # текст ошибки data plane или SDK
+    effects: tuple[Effect, ...]  # только при ok
+    duration_ms: int | None  # время в data plane по его ответу
+    module_hash: str | None  # sha256:<hex>, если скрипт запускался
+    attempts: int  # сколько запросов отправлено
 
 
 @dataclass(frozen=True)
@@ -98,15 +98,15 @@ class Effect:
     payload: Mapping[str, Any]
 
 
-class HookMisuseError(Exception):   # только при raise_on_misuse=True
-    status: int                     # 400, 401, 404 или 413
+class HookMisuseError(Exception):  # только при raise_on_misuse=True
+    status: int  # 400, 401, 404 или 413
     title: str
     detail: str | None
 ```
 
 ## Поведение
 
-`invoke` не бросает исключений, кроме `HookMisuseError` с `raise_on_misuse=True`. Любой исход, кроме `ok`, даёт `default` и `fallback=True`.
+`invoke` не бросает исключений, кроме `HookMisuseError` с `raise_on_misuse=True` и `ValueError` при `deadline_ms < 1`. Любой исход, кроме `ok`, даёт `default` и `fallback=True`.
 
 | Что ответил data plane | `outcome` | Повтор |
 |---|---|---|
