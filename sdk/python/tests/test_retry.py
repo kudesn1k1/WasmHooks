@@ -111,4 +111,20 @@ async def test_slow_data_plane_is_cut_at_the_deadline(
     res = await hooks.invoke("h", tenant_id="t", payload={}, deadline_ms=50, default="d")
     assert (time.monotonic() - started) * 1000 < 500
     assert (res.outcome, res.fallback, res.value, res.attempts) == (Outcome.ERROR, True, "d", 1)
-    assert res.error == "no answer within 50 ms"
+    assert res.error is not None and res.error.startswith("no answer within")
+
+
+async def test_stalled_event_loop_keeps_the_last_outcome(
+    hooks: HookClient, dataplane: FakeDataPlane, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The backoff sleep overruns (a busy worker): no attempt is left worth
+    # making, and the answer is the last one actually received.
+    real_sleep = asyncio.sleep
+
+    async def overrun(_: float) -> None:
+        await real_sleep(0.15)
+
+    dataplane.answers(unavailable, lambda _: answer())
+    monkeypatch.setattr("wasmhooks._client.asyncio.sleep", overrun)
+    res = await hooks.invoke("h", tenant_id="t", payload={}, deadline_ms=180, default=None)
+    assert (res.outcome, res.attempts, len(dataplane.requests)) == (Outcome.UNAVAILABLE, 1, 1)

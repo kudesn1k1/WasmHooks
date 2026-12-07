@@ -56,7 +56,7 @@ class HookClient:
         api_key: str,  # ключ установки whk_...
         *,
         raise_on_misuse: bool = False,  # True: ошибки оператора (400/401/404/413) — исключение
-        retry_base_ms: int = 10,  # база экспоненциального бэкоффа повторов
+        retry_base_ms: int = 10,  # база экспоненциального бэкоффа повторов, не меньше 1
         transport: httpx.AsyncBaseTransport | None = None,  # для тестов
     ) -> None: ...
 
@@ -106,7 +106,7 @@ class HookMisuseError(Exception):  # только при raise_on_misuse=True
 
 ## Поведение
 
-`invoke` не бросает исключений, кроме `HookMisuseError` с `raise_on_misuse=True` и `ValueError` при `deadline_ms < 1`. Любой исход, кроме `ok`, даёт `default` и `fallback=True`.
+`invoke` не бросает исключений, кроме `HookMisuseError` с `raise_on_misuse=True` и `ValueError` на неверные аргументы до всякого запроса: `deadline_ms < 1` или `payload`, который не сериализуется в JSON (`NaN`, `Decimal`, `datetime`…). Конструктор бросает `ValueError` при `retry_base_ms < 1`. Любой исход, кроме `ok`, даёт `default` и `fallback=True`.
 
 | Что ответил data plane | `outcome` | Повтор |
 |---|---|---|
@@ -136,4 +136,9 @@ uv run pytest
 uv run ruff format . && uv run ruff check . && uv run mypy
 ```
 
-Тесты подменяют data plane `httpx.MockTransport`. Проверка против настоящего data plane (`tests/test_live.py`) запускается, если заданы `WASMHOOKS_LIVE_URL` и `WASMHOOKS_LIVE_KEY` (ключ установки), а в установке есть хук `checkout.discount`.
+Тесты подменяют data plane `httpx.MockTransport`. Проверка против настоящего data plane (`tests/test_live.py`) запускается, если заданы `WASMHOOKS_LIVE_URL` и `WASMHOOKS_LIVE_KEY` (ключ установки). Ей нужен хук `sdk.live_test` из `tests/live_hook.json`; CI создаёт его в джобе `e2e`:
+
+```bash
+curl -X POST localhost:8000/api/v1/hooks -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" --data @tests/live_hook.json
+```

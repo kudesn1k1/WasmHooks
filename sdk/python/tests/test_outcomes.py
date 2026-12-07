@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import httpx
 import pytest
 
@@ -176,6 +178,24 @@ async def test_read_failure_is_not_retried(hooks: HookClient, dataplane: FakeDat
 async def test_deadline_below_one_is_a_programming_error(hooks: HookClient) -> None:
     with pytest.raises(ValueError, match="deadline_ms"):
         await call(hooks, deadline_ms=0)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{"x": float("nan")}, {"x": float("inf")}, {"x": Decimal("1.5")}, {"x": object()}],
+    ids=["nan", "inf", "decimal", "object"],
+)
+async def test_payload_that_is_not_json_is_a_programming_error(
+    hooks: HookClient, dataplane: FakeDataPlane, payload: dict[str, object]
+) -> None:
+    with pytest.raises(ValueError, match="payload is not JSON"):
+        await call(hooks, payload=payload)
+    assert dataplane.requests == []
+
+
+def test_retry_base_below_one_is_a_programming_error() -> None:
+    with pytest.raises(ValueError, match="retry_base_ms"):
+        HookClient("http://dp", API_KEY, retry_base_ms=0)
 
 
 async def test_client_ignores_proxy_settings() -> None:

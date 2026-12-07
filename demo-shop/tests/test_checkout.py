@@ -110,6 +110,18 @@ async def test_any_other_outcome_means_no_discount(
     assert_no_discount(resp.json(), outcome)
 
 
+async def test_unavailable_is_retried_within_the_deadline(
+    client: httpx.AsyncClient, platform: FakePlatform
+) -> None:
+    # The SDK retries what surely did not run the script.
+    answers = iter([invoke_response("unavailable", 503, error="busy"), discount(10)])
+    platform.dataplane = lambda _: next(answers)
+    resp = await client.post(URL, json=CART)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["discount"]["percent"] == 10
+    assert len(platform.dataplane_requests) == 2
+
+
 @pytest.mark.parametrize("status", [400, 401, 404, 413, 500, 502])
 async def test_data_plane_rejecting_the_request_means_no_discount(
     client: httpx.AsyncClient, platform: FakePlatform, status: int

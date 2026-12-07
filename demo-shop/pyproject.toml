@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-wasmhooks = { path = "../sdk/python" }
+wasmhooks = { path = "../sdk/python", editable = true }
 
 [project.scripts]
 demoshop = "demoshop.cli:main"

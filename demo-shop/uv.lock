@@ -172,7 +172,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
-    { name = "wasmhooks", directory = "../sdk/python" },
+    { name = "wasmhooks", editable = "../sdk/python" },
 ]
 
 [package.metadata.requires-dev]
@@ -876,7 +876,7 @@ wheels = [
 [[package]]
 name = "wasmhooks"
 version = "0.1.0"
-source = { directory = "../sdk/python" }
+source = { editable = "../sdk/python" }
 dependencies = [
     { name = "httpx" },
 ]

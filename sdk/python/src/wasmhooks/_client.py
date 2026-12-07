@@ -52,6 +52,8 @@ class HookClient:
         retry_base_ms: int = 10,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        if retry_base_ms < 1:
+            raise ValueError("retry_base_ms must be at least 1")
         self._http = httpx.AsyncClient(
             base_url=base_url,
             headers={"Authorization": f"Bearer {api_key}"},
@@ -73,7 +75,8 @@ class HookClient:
         idempotency_key: str | None = None,
     ) -> InvokeResult[T]:
         """Calls the hook for the tenant within deadline_ms, retries included.
-        Any outcome but ok returns the default with fallback=True."""
+        Any outcome but ok returns the default with fallback=True. Raises
+        ValueError only for bad arguments, before any request."""
         if deadline_ms < 1:
             raise ValueError("deadline_ms must be at least 1")
         started = time.monotonic()
@@ -84,24 +87,29 @@ class HookClient:
         body: dict[str, Any] = {"tenant_id": tenant_id, "payload": dict(payload)}
         if idempotency_key is not None:
             body["idempotency_key"] = idempotency_key
+        try:
+            # httpx would fail on these only inside the request, as an error
+            # indistinguishable from the call's own.
+            json.dumps(body, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"payload is not JSON: {exc}") from exc
         url = f"/v1/hooks/{quote(hook, safe='')}/invoke"
 
-        attempts = 0
-        while True:
-            attempts += 1
-            attempt = await self._attempt(url, body, left_ms())
-            if not attempt.retry:
-                break
+        attempts = 1
+        attempt = await self._attempt(url, body, left_ms())
+        while attempt.retry:
             delay = random.uniform(0, min(_MAX_BACKOFF_MS, self._retry_base_ms * 2**attempts))  # noqa: S311
             if left_ms() - delay < _MIN_RETRY_BUDGET_MS:
                 break
             logger.debug("retrying %s for %s in %.0f ms: %s", hook, tenant_id, delay, attempt)
             await asyncio.sleep(delay / 1000)
+            if left_ms() < _MIN_RETRY_BUDGET_MS:
+                break  # the event loop stalled: keep the last real outcome
+            attempts += 1
+            attempt = await self._attempt(url, body, left_ms())
         return _result(attempt, attempts, default)
 
     async def _attempt(self, url: str, body: dict[str, Any], left_ms: float) -> _Attempt:
-        if left_ms <= 0:
-            return _Attempt(None, "deadline expired before the call", retry=False)
         sent = body | {"deadline_ms": max(1, int(left_ms) - _NETWORK_MARGIN_MS)}
         try:
             # httpx timeouts are per phase; asyncio.timeout bounds the whole call.
