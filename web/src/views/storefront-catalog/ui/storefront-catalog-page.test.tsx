@@ -34,6 +34,53 @@ describe('storefront', () => {
 		expect(screen.getByRole('link', { name: 'Открыть магазин «Кофейня на углу»' })).toHaveAttribute('href', '/shops/merchant-b');
 	});
 
+	it('retries a failed product load and allows adding products to the cart', async () => {
+		const user = userEvent.setup();
+		server.use(http.get(
+			shopUrl('/shops/merchant-a/products'),
+			() => problem(503, 'Товары недоступны'),
+			{ once: true },
+		));
+		renderStorefront();
+
+		const products = within(await screen.findByRole('region', { name: 'Товары' }));
+		expect(await products.findByRole('alert')).toHaveTextContent('Товары недоступны');
+		expect(products.queryByRole('button', { name: 'В корзину: Чай сенча' })).not.toBeInTheDocument();
+		await user.click(products.getByRole('button', { name: 'Повторить загрузку' }));
+
+		await user.click(await products.findByRole('button', { name: 'В корзину: Чай сенча' }));
+		expect(products.queryByRole('alert')).not.toBeInTheDocument();
+		expect(screen.getByText('1 товар')).toBeInTheDocument();
+	});
+
+	it('keeps the cart while buyers are unavailable and allows checkout after retrying', async () => {
+		const user = userEvent.setup();
+		server.use(http.get(
+			shopUrl('/customers'),
+			() => problem(503, 'Покупатели недоступны'),
+			{ once: true },
+		));
+		renderStorefront();
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Покупатели недоступны');
+		await user.click(await screen.findByRole('button', { name: 'В корзину: Чай сенча' }));
+		expect(screen.getByText('1 товар')).toBeInTheDocument();
+		const calculate = screen.getByRole('button', { name: 'Рассчитать итог' });
+		expect(calculate).toBeDisabled();
+		await user.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+
+		await screen.findByRole('option', { name: 'Постоянный покупатель' });
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(screen.getByText('1 товар')).toBeInTheDocument();
+		expect(calculate).toBeEnabled();
+		await user.selectOptions(screen.getByLabelText('Демо-покупатель'), 'c-loyal');
+		await user.click(calculate);
+
+		const result = within(await screen.findByRole('status'));
+		expect(result.getByText('Скидка 10%')).toBeInTheDocument();
+		expect(result.getByText('Итого').nextElementSibling).toHaveTextContent(/^405\s₽$/);
+	});
+
 	it('restores the shop and quantities after a page reload and persists clearing the cart', async () => {
 		const user = userEvent.setup();
 		const storefront = renderStorefront('merchant-b');
