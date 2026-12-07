@@ -104,6 +104,58 @@ describe('storefront', () => {
 		expect(screen.getByText('Корзина пуста.')).toBeInTheDocument();
 	});
 
+	it('keeps the cart empty after removing its last product and reopening the shop', async () => {
+		const user = userEvent.setup();
+		const storefront = renderStorefront();
+		await user.click(await screen.findByRole('button', { name: 'В корзину: Чай сенча' }));
+		await screen.findByRole('option', { name: 'Новый покупатель' });
+		expect(screen.getByRole('button', { name: 'Рассчитать итог' })).toBeEnabled();
+
+		await user.click(screen.getByRole('button', { name: 'Удалить: Чай сенча' }));
+		expect(screen.getByText('Добавьте первый товар')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Рассчитать итог' })).toBeDisabled();
+		storefront.unmount();
+
+		renderStorefront();
+		expect(await screen.findByText('Добавьте первый товар')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Удалить: Чай сенча' })).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Рассчитать итог' })).toBeDisabled();
+	});
+
+	it.each([
+		{ label: 'malformed JSON', savedCart: '{' },
+		{
+			label: 'an invalid product quantity',
+			savedCart: JSON.stringify({
+				shop: { id: 'merchant-a', name: 'Чайная лавка', description: 'Чай и посуда' },
+				lines: [{
+					product: {
+						id: 'tea-sencha',
+						shop_id: 'merchant-a',
+						name: 'Чай сенча',
+						description: 'Зелёный чай',
+						price: 45000,
+					},
+					quantity: 100,
+				}],
+			}),
+		},
+	])('recovers a usable empty cart from $label in storage', async ({ savedCart }) => {
+		const user = userEvent.setup();
+		const storageKey = 'wasmhooks.shop.cart';
+		sessionStorage.setItem(storageKey, savedCart);
+		renderStorefront();
+
+		expect(await screen.findByText('Добавьте первый товар')).toBeInTheDocument();
+		expect(sessionStorage.getItem(storageKey)).toBeNull();
+		expect(screen.getByRole('button', { name: 'Рассчитать итог' })).toBeDisabled();
+
+		await user.click(await screen.findByRole('button', { name: 'В корзину: Чай сенча' }));
+		await screen.findByRole('option', { name: 'Новый покупатель' });
+		expect(screen.getByText('1 товар')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Рассчитать итог' })).toBeEnabled();
+	});
+
 	it('adds products, changes quantities and calculates a discount for the selected buyer', async () => {
 		const user = userEvent.setup();
 		renderStorefront();
