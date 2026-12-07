@@ -130,7 +130,7 @@ describe('storefront', () => {
 		expect(await screen.findByRole('status')).toHaveTextContent('Магазин пока не подключил скидки');
 	});
 
-	it('shows the total and a zero discount when the hook times out', async () => {
+	it.each(['timeout', 'unavailable', 'error'])('keeps the cart and shows a zero discount for %s', async (outcome) => {
 		const user = userEvent.setup();
 		server.use(
 			http.post(shopUrl('/shops/merchant-a/checkout'), () =>
@@ -152,7 +152,7 @@ describe('storefront', () => {
 						amount: 0,
 						fallback: true,
 						reason: null,
-						outcome: 'timeout',
+						outcome,
 					},
 					total: 45000,
 				}),
@@ -169,9 +169,13 @@ describe('storefront', () => {
 		);
 
 		const result = within(await screen.findByRole('status'));
+		expect(result.getByText('Расчёт без скидки')).toBeInTheDocument();
 		expect(result.getByText(/^0\s₽$/)).toBeInTheDocument();
-		expect(result.getByText('timeout')).toBeInTheDocument();
-		expect(result.getAllByText(/^450\s₽$/)).toHaveLength(2);
+		expect(result.getByText(outcome)).toBeInTheDocument();
+		expect(result.getByText('Итого').nextElementSibling).toHaveTextContent(/^450\s₽$/);
+		expect(screen.getByText('1 товар')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Удалить: Чай сенча' })).toBeEnabled();
+		expect(screen.getByRole('button', { name: 'Пересчитать' })).toBeEnabled();
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});
 
