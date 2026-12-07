@@ -6,6 +6,7 @@ import Link from "next/link";
 import { MAX_CART_ITEMS, MAX_CART_QUANTITY, productsQuery, ShopArt, shopsQuery, shopTone, type Shop } from "@/entities/shop";
 import { OpenShopConsoleButton } from "@/features/open-tenant-console";
 import { useShopCart } from "@/features/shop-cart";
+import { useIsCheckingOut } from "@/features/shop-checkout";
 import { describeError } from "@/shared/api";
 import { routes } from "@/shared/config/routes";
 import { formatPrice } from "@/shared/lib/format";
@@ -19,6 +20,7 @@ import { StorefrontCart } from "@/widgets/storefront-cart";
 function ShopProducts({ shop }: { shop: Shop }) {
   const products = useQuery(productsQuery(shop.id));
   const { cart, isRestoring, add } = useShopCart();
+  const isCheckingOut = useIsCheckingOut(shop.id);
   const otherShop = cart && cart.shop.id !== shop.id;
 
   if (products.isPending) return <LoadingRows />;
@@ -52,7 +54,7 @@ function ShopProducts({ shop }: { shop: Shop }) {
                   variant="outline"
                   className="min-w-28 sm:min-w-36"
                   aria-label={`В корзину: ${product.name}`}
-                  disabled={isRestoring || Boolean(otherShop) || limitReached}
+                  disabled={isRestoring || isCheckingOut || Boolean(otherShop) || limitReached}
                   onClick={() => add(shop, product)}
                 >
                   В корзину

@@ -34,6 +34,53 @@ describe('storefront', () => {
 		expect(screen.getByRole('link', { name: 'Открыть магазин «Кофейня на углу»' })).toHaveAttribute('href', '/shops/merchant-b');
 	});
 
+	it('retries a failed product load and allows adding products to the cart', async () => {
+		const user = userEvent.setup();
+		server.use(http.get(
+			shopUrl('/shops/merchant-a/products'),
+			() => problem(503, 'Товары недоступны'),
+			{ once: true },
+		));
+		renderStorefront();
+
+		const products = within(await screen.findByRole('region', { name: 'Товары' }));
+		expect(await products.findByRole('alert')).toHaveTextContent('Товары недоступны');
+		expect(products.queryByRole('button', { name: 'В корзину: Чай сенча' })).not.toBeInTheDocument();
+		await user.click(products.getByRole('button', { name: 'Повторить загрузку' }));
+
+		await user.click(await products.findByRole('button', { name: 'В корзину: Чай сенча' }));
+		expect(products.queryByRole('alert')).not.toBeInTheDocument();
+		expect(screen.getByText('1 товар')).toBeInTheDocument();
+	});
+
+	it('keeps the cart while buyers are unavailable and allows checkout after retrying', async () => {
+		const user = userEvent.setup();
+		server.use(http.get(
+			shopUrl('/customers'),
+			() => problem(503, 'Покупатели недоступны'),
+			{ once: true },
+		));
+		renderStorefront();
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Покупатели недоступны');
+		await user.click(await screen.findByRole('button', { name: 'В корзину: Чай сенча' }));
+		expect(screen.getByText('1 товар')).toBeInTheDocument();
+		const calculate = screen.getByRole('button', { name: 'Рассчитать итог' });
+		expect(calculate).toBeDisabled();
+		await user.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+
+		await screen.findByRole('option', { name: 'Постоянный покупатель' });
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(screen.getByText('1 товар')).toBeInTheDocument();
+		expect(calculate).toBeEnabled();
+		await user.selectOptions(screen.getByLabelText('Демо-покупатель'), 'c-loyal');
+		await user.click(calculate);
+
+		const result = within(await screen.findByRole('status'));
+		expect(result.getByText('Скидка 10%')).toBeInTheDocument();
+		expect(result.getByText('Итого').nextElementSibling).toHaveTextContent(/^405\s₽$/);
+	});
+
 	it('restores the shop and quantities after a page reload and persists clearing the cart', async () => {
 		const user = userEvent.setup();
 		const storefront = renderStorefront('merchant-b');
@@ -55,6 +102,58 @@ describe('storefront', () => {
 
 		renderCart();
 		expect(screen.getByText('Корзина пуста.')).toBeInTheDocument();
+	});
+
+	it('keeps the cart empty after removing its last product and reopening the shop', async () => {
+		const user = userEvent.setup();
+		const storefront = renderStorefront();
+		await user.click(await screen.findByRole('button', { name: 'В корзину: Чай сенча' }));
+		await screen.findByRole('option', { name: 'Новый покупатель' });
+		expect(screen.getByRole('button', { name: 'Рассчитать итог' })).toBeEnabled();
+
+		await user.click(screen.getByRole('button', { name: 'Удалить: Чай сенча' }));
+		expect(screen.getByText('Добавьте первый товар')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Рассчитать итог' })).toBeDisabled();
+		storefront.unmount();
+
+		renderStorefront();
+		expect(await screen.findByText('Добавьте первый товар')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Удалить: Чай сенча' })).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Рассчитать итог' })).toBeDisabled();
+	});
+
+	it.each([
+		{ label: 'malformed JSON', savedCart: '{' },
+		{
+			label: 'an invalid product quantity',
+			savedCart: JSON.stringify({
+				shop: { id: 'merchant-a', name: 'Чайная лавка', description: 'Чай и посуда' },
+				lines: [{
+					product: {
+						id: 'tea-sencha',
+						shop_id: 'merchant-a',
+						name: 'Чай сенча',
+						description: 'Зелёный чай',
+						price: 45000,
+					},
+					quantity: 100,
+				}],
+			}),
+		},
+	])('recovers a usable empty cart from $label in storage', async ({ savedCart }) => {
+		const user = userEvent.setup();
+		const storageKey = 'wasmhooks.shop.cart';
+		sessionStorage.setItem(storageKey, savedCart);
+		renderStorefront();
+
+		expect(await screen.findByText('Добавьте первый товар')).toBeInTheDocument();
+		expect(sessionStorage.getItem(storageKey)).toBeNull();
+		expect(screen.getByRole('button', { name: 'Рассчитать итог' })).toBeDisabled();
+
+		await user.click(await screen.findByRole('button', { name: 'В корзину: Чай сенча' }));
+		await screen.findByRole('option', { name: 'Новый покупатель' });
+		expect(screen.getByText('1 товар')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Рассчитать итог' })).toBeEnabled();
 	});
 
 	it('adds products, changes quantities and calculates a discount for the selected buyer', async () => {
@@ -103,6 +202,81 @@ describe('storefront', () => {
 		).toBeDisabled();
 	});
 
+	it('prevents adding products while checkout is pending', async () => {
+		const user = userEvent.setup();
+		let finishCheckout!: () => void;
+		const pendingCheckout = new Promise<void>((resolve) => {
+			finishCheckout = resolve;
+		});
+		server.use(http.post(shopUrl('/shops/merchant-a/checkout'), async () => {
+			await pendingCheckout;
+		}));
+		renderStorefront();
+
+		const tea = await screen.findByRole('button', { name: 'В корзину: Чай сенча' });
+		const honey = screen.getByRole('button', { name: 'В корзину: Липовый мёд' });
+		await user.click(tea);
+		await screen.findByRole('option', { name: 'Новый покупатель' });
+		await user.click(screen.getByRole('button', { name: 'Рассчитать итог' }));
+
+		try {
+			expect(await screen.findByRole('button', { name: 'Рассчитываем…' })).toBeDisabled();
+			await waitFor(() => {
+				expect(tea).toBeDisabled();
+				expect(honey).toBeDisabled();
+			});
+			await user.click(honey);
+			expect(screen.getByText('1 товар')).toBeInTheDocument();
+		} finally {
+			finishCheckout();
+		}
+
+		const result = within(await screen.findByRole('status'));
+		expect(result.getByText('Итого').nextElementSibling).toHaveTextContent(/^450\s₽$/);
+		await waitFor(() => expect(honey).toBeEnabled());
+		await user.click(honey);
+		expect(screen.getByText('2 товара')).toBeInTheDocument();
+		expect(screen.queryByText('Итого')).not.toBeInTheDocument();
+	});
+
+	it('recalculates for a different buyer using the updated cart', async () => {
+		const user = userEvent.setup();
+		const bodies: unknown[] = [];
+		server.use(http.post(shopUrl('/shops/merchant-a/checkout'), async ({ request }) => {
+			bodies.push(await request.clone().json());
+		}));
+		renderStorefront();
+
+		const tea = await screen.findByRole('button', { name: 'В корзину: Чай сенча' });
+		await user.click(tea);
+		await screen.findByRole('option', { name: 'Постоянный покупатель' });
+		const buyer = screen.getByLabelText('Демо-покупатель');
+		await user.selectOptions(buyer, 'c-loyal');
+		await user.click(screen.getByRole('button', { name: 'Рассчитать итог' }));
+		expect(await screen.findByRole('status')).toHaveTextContent('Скидка 10%');
+
+		await user.selectOptions(buyer, 'c-new');
+		expect(screen.queryByText('Итого')).not.toBeInTheDocument();
+		expect(screen.queryByText('Скидка 10%')).not.toBeInTheDocument();
+		await user.click(tea);
+		await user.click(screen.getByRole('button', { name: 'В корзину: Липовый мёд' }));
+		await user.click(screen.getByRole('button', { name: 'Рассчитать итог' }));
+
+		const result = within(await screen.findByRole('status'));
+		expect(result.getByText('Для этого покупателя скидка не предусмотрена.')).toBeInTheDocument();
+		expect(result.getByText('Итого').nextElementSibling).toHaveTextContent(/^1\s550\s₽$/);
+		expect(bodies).toEqual([
+			{ customer_id: 'c-loyal', items: [{ product_id: 'tea-sencha', quantity: 1 }] },
+			{
+				customer_id: 'c-new',
+				items: [
+					{ product_id: 'tea-sencha', quantity: 2 },
+					{ product_id: 'honey-linden', quantity: 1 },
+				],
+			},
+		]);
+	});
+
 	it('keeps the basket tied to one shop until it is cleared', async () => {
 		const user = userEvent.setup();
 		const storefront = renderStorefront();
@@ -130,7 +304,7 @@ describe('storefront', () => {
 		expect(await screen.findByRole('status')).toHaveTextContent('Магазин пока не подключил скидки');
 	});
 
-	it('shows the total and a zero discount when the hook times out', async () => {
+	it.each(['timeout', 'unavailable', 'error'])('keeps the cart and shows a zero discount for %s', async (outcome) => {
 		const user = userEvent.setup();
 		server.use(
 			http.post(shopUrl('/shops/merchant-a/checkout'), () =>
@@ -152,7 +326,7 @@ describe('storefront', () => {
 						amount: 0,
 						fallback: true,
 						reason: null,
-						outcome: 'timeout',
+						outcome,
 					},
 					total: 45000,
 				}),
@@ -169,9 +343,13 @@ describe('storefront', () => {
 		);
 
 		const result = within(await screen.findByRole('status'));
+		expect(result.getByText('Расчёт без скидки')).toBeInTheDocument();
 		expect(result.getByText(/^0\s₽$/)).toBeInTheDocument();
-		expect(result.getByText('timeout')).toBeInTheDocument();
-		expect(result.getAllByText(/^450\s₽$/)).toHaveLength(2);
+		expect(result.getByText(outcome)).toBeInTheDocument();
+		expect(result.getByText('Итого').nextElementSibling).toHaveTextContent(/^450\s₽$/);
+		expect(screen.getByText('1 товар')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Удалить: Чай сенча' })).toBeEnabled();
+		expect(screen.getByRole('button', { name: 'Пересчитать' })).toBeEnabled();
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});
 
