@@ -103,6 +103,81 @@ describe('storefront', () => {
 		).toBeDisabled();
 	});
 
+	it('prevents adding products while checkout is pending', async () => {
+		const user = userEvent.setup();
+		let finishCheckout!: () => void;
+		const pendingCheckout = new Promise<void>((resolve) => {
+			finishCheckout = resolve;
+		});
+		server.use(http.post(shopUrl('/shops/merchant-a/checkout'), async () => {
+			await pendingCheckout;
+		}));
+		renderStorefront();
+
+		const tea = await screen.findByRole('button', { name: 'В корзину: Чай сенча' });
+		const honey = screen.getByRole('button', { name: 'В корзину: Липовый мёд' });
+		await user.click(tea);
+		await screen.findByRole('option', { name: 'Новый покупатель' });
+		await user.click(screen.getByRole('button', { name: 'Рассчитать итог' }));
+
+		try {
+			expect(await screen.findByRole('button', { name: 'Рассчитываем…' })).toBeDisabled();
+			await waitFor(() => {
+				expect(tea).toBeDisabled();
+				expect(honey).toBeDisabled();
+			});
+			await user.click(honey);
+			expect(screen.getByText('1 товар')).toBeInTheDocument();
+		} finally {
+			finishCheckout();
+		}
+
+		const result = within(await screen.findByRole('status'));
+		expect(result.getByText('Итого').nextElementSibling).toHaveTextContent(/^450\s₽$/);
+		await waitFor(() => expect(honey).toBeEnabled());
+		await user.click(honey);
+		expect(screen.getByText('2 товара')).toBeInTheDocument();
+		expect(screen.queryByText('Итого')).not.toBeInTheDocument();
+	});
+
+	it('recalculates for a different buyer using the updated cart', async () => {
+		const user = userEvent.setup();
+		const bodies: unknown[] = [];
+		server.use(http.post(shopUrl('/shops/merchant-a/checkout'), async ({ request }) => {
+			bodies.push(await request.clone().json());
+		}));
+		renderStorefront();
+
+		const tea = await screen.findByRole('button', { name: 'В корзину: Чай сенча' });
+		await user.click(tea);
+		await screen.findByRole('option', { name: 'Постоянный покупатель' });
+		const buyer = screen.getByLabelText('Демо-покупатель');
+		await user.selectOptions(buyer, 'c-loyal');
+		await user.click(screen.getByRole('button', { name: 'Рассчитать итог' }));
+		expect(await screen.findByRole('status')).toHaveTextContent('Скидка 10%');
+
+		await user.selectOptions(buyer, 'c-new');
+		expect(screen.queryByText('Итого')).not.toBeInTheDocument();
+		expect(screen.queryByText('Скидка 10%')).not.toBeInTheDocument();
+		await user.click(tea);
+		await user.click(screen.getByRole('button', { name: 'В корзину: Липовый мёд' }));
+		await user.click(screen.getByRole('button', { name: 'Рассчитать итог' }));
+
+		const result = within(await screen.findByRole('status'));
+		expect(result.getByText('Для этого покупателя скидка не предусмотрена.')).toBeInTheDocument();
+		expect(result.getByText('Итого').nextElementSibling).toHaveTextContent(/^1\s550\s₽$/);
+		expect(bodies).toEqual([
+			{ customer_id: 'c-loyal', items: [{ product_id: 'tea-sencha', quantity: 1 }] },
+			{
+				customer_id: 'c-new',
+				items: [
+					{ product_id: 'tea-sencha', quantity: 2 },
+					{ product_id: 'honey-linden', quantity: 1 },
+				],
+			},
+		]);
+	});
+
 	it('keeps the basket tied to one shop until it is cleared', async () => {
 		const user = userEvent.setup();
 		const storefront = renderStorefront();
