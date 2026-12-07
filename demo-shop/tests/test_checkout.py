@@ -81,12 +81,14 @@ async def test_invoke_request_follows_the_hook_input_schema(
     assert request.method == "POST"
     assert str(request.url) == "http://dp/v1/hooks/checkout.discount/invoke"
     assert request.headers["Authorization"] == f"Bearer {API_KEY}"
-    assert json.loads(request.content) == {
-        "tenant_id": "merchant-a",
-        "payload": {"cart_total": 1550.0, "customer": {"id": "c-loyal", "lifetime_spend": 2400.0}},
-        # 20 ms below the shop's own cutoff, so that the answer still arrives.
-        "deadline_ms": 180,
+    body = json.loads(request.content)
+    assert body["tenant_id"] == "merchant-a"
+    assert body["payload"] == {
+        "cart_total": 1550.0,
+        "customer": {"id": "c-loyal", "lifetime_spend": 2400.0},
     }
+    # What is left of the shop's 200 ms, minus the SDK's network margin.
+    assert 170 <= body["deadline_ms"] <= 180
 
 
 @pytest.mark.parametrize(
@@ -190,16 +192,26 @@ async def test_malformed_invoke_answer_means_no_discount(
 
 @pytest.mark.parametrize(
     "result",
-    [None, {"reason": "x"}, {"discount_percent": 150, "reason": "x"}, {"discount_percent": "10"}],
-    ids=["null", "no-percent", "over-100", "string-percent-no-reason"],
+    [{"reason": "x"}, {"discount_percent": 150, "reason": "x"}, {"discount_percent": "10"}],
+    ids=["no-percent", "over-100", "string-percent-no-reason"],
 )
 async def test_ok_with_a_result_the_shop_cannot_use_means_no_discount(
-    client: httpx.AsyncClient, platform: FakePlatform, result: dict[str, Any] | None
+    client: httpx.AsyncClient, platform: FakePlatform, result: dict[str, Any]
 ) -> None:
     platform.dataplane = lambda _: invoke_response("ok", result=result)
     resp = await client.post(URL, json=CART)
     assert resp.status_code == 200, resp.text
     assert_no_discount(resp.json(), "ok")
+
+
+async def test_ok_without_a_result_is_off_contract(
+    client: httpx.AsyncClient, platform: FakePlatform
+) -> None:
+    # The Invoke contract promises a result on ok; the SDK reports the breach.
+    platform.dataplane = lambda _: invoke_response("ok", result=None)
+    resp = await client.post(URL, json=CART)
+    assert resp.status_code == 200, resp.text
+    assert_no_discount(resp.json(), "error")
 
 
 async def test_unknown_response_fields_are_ignored(

@@ -10,7 +10,11 @@ dependencies = [
   "pydantic-settings>=2.6",
   "httpx>=0.28",
   "pyyaml>=6.0",
+  "wasmhooks",
 ]
+
+[tool.uv.sources]
+wasmhooks = { path = "../sdk/python" }
 
 [project.scripts]
 demoshop = "demoshop.cli:main"
