@@ -1,0 +1,60 @@
+{
+  "name": "sdk.live_test",
+  "input_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": [
+      "cart_total",
+      "customer"
+    ],
+    "properties": {
+      "cart_total": {
+        "type": "number"
+      },
+      "customer": {
+        "type": "object",
+        "required": [
+          "id",
+          "lifetime_spend"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lifetime_spend": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  },
+  "output_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": [
+      "discount_percent",
+      "reason"
+    ],
+    "properties": {
+      "discount_percent": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "reason": {
+        "type": "string"
+      }
+    }
+  },
+  "timeout_ms": 50,
+  "memory_max_pages": 64,
+  "allowed_host_functions": [],
+  "allowed_effect_types": [],
+  "sample_input": {
+    "cart_total": 120.5,
+    "customer": {
+      "id": "c-1",
+      "lifetime_spend": 1500
+    }
+  }
+}

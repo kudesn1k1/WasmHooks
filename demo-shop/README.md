@@ -5,6 +5,7 @@
 - Владелец: backend, Python (см. `docs/TEAM.md`).
 - Публикует: `api/demo-shop.openapi.yaml`, генерируется из кода: `uv run demoshop openapi > ../api/demo-shop.openapi.yaml`. CI проверяет, что файл совпадает с кодом.
 - Потребляет: `api/invoke.openapi.yaml` (Invoke data plane) и API оператора из `api/control-plane.openapi.yaml` (`POST /api/v1/tenants`, `console-sessions`).
+- Хук вызывается через Python SDK (`sdk/python`, пакет `wasmhooks`): дедлайн, повтор при `unavailable`, значение по умолчанию. SDK — зависимость по пути `../sdk/python`.
 
 ## API для витрины
 
@@ -57,6 +58,12 @@ curl -s -X POST localhost:8001/api/v1/shops/merchant-a/checkout -H "Content-Type
 ```
 
 Пока у мерчанта нет активного скрипта, скидка 0 с `outcome: no_handler`. Дальше через «Мои скрипты» каждого магазина загрузите и активируйте `dataplane/testdata/wasm/discount.wasm`. Скрипт берёт порог и процент из конфига привязки (`threshold`, `percent`), поэтому у разных магазинов один модуль может давать разные скидки. Если на хосте задан `HTTP_PROXY`, вызывайте curl с `--noproxy '*'`. Сам магазин прокси из окружения не использует.
+
+Образ без compose: SDK передаётся отдельным контекстом сборки, как это делает `compose.yaml`:
+
+```bash
+docker build --build-context sdk=sdk/python -t demo-shop demo-shop
+```
 
 Локально с `--reload`:
 

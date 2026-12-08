@@ -106,6 +106,24 @@ jobs:
           uv run demoshop openapi > /tmp/demo-shop.openapi.yaml
           diff -u ../api/demo-shop.openapi.yaml /tmp/demo-shop.openapi.yaml
 
+  sdk-python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/python
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: sdk/python/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy
+      - run: uv run pytest -q
+
   e2e:
     runs-on: ubuntu-latest
     steps:
@@ -115,15 +133,37 @@ jobs:
           go-version-file: e2e/go.mod
           # Standard library only: no go.sum to key a module cache on.
           cache: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: sdk/python/uv.lock
       - name: compose up
         run: docker compose up -d --build --wait control-plane dataplane
       - name: kind acceptance runner unit tests
         run: python3 -B -m unittest discover -s deploy/kind
+      - name: demo shop image
+        # Built only: it needs an installation key to run. Checks that the
+        # SDK reaches the image through the extra build context.
+        run: docker compose --profile shop build demo-shop
       - name: scenario
         working-directory: e2e
         env:
           E2E: "1"
         run: go test -count=1 -v ./...
+      - name: python sdk against the data plane
+        run: |
+          key=$(docker compose exec -T control-plane controlplane apikey create --name sdk-live)
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8000/api/v1/hooks \
+            -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
+            --data @sdk/python/tests/live_hook.json)
+          test "$code" = 201
+          # The data plane picks up the new hook from the next snapshot.
+          sleep 2
+          cd sdk/python
+          uv sync --locked
+          WASMHOOKS_LIVE_URL=http://localhost:8080 WASMHOOKS_LIVE_KEY=$key \
+            uv run pytest -v tests/test_live.py
       - name: loadgen
         working-directory: e2e
         run: go run ./cmd/loadgen

@@ -81,12 +81,14 @@ async def test_invoke_request_follows_the_hook_input_schema(
     assert request.method == "POST"
     assert str(request.url) == "http://dp/v1/hooks/checkout.discount/invoke"
     assert request.headers["Authorization"] == f"Bearer {API_KEY}"
-    assert json.loads(request.content) == {
-        "tenant_id": "merchant-a",
-        "payload": {"cart_total": 1550.0, "customer": {"id": "c-loyal", "lifetime_spend": 2400.0}},
-        # 20 ms below the shop's own cutoff, so that the answer still arrives.
-        "deadline_ms": 180,
+    body = json.loads(request.content)
+    assert body["tenant_id"] == "merchant-a"
+    assert body["payload"] == {
+        "cart_total": 1550.0,
+        "customer": {"id": "c-loyal", "lifetime_spend": 2400.0},
     }
+    # What is left of the shop's 200 ms, minus the SDK's network margin.
+    assert 170 <= body["deadline_ms"] <= 180
 
 
 @pytest.mark.parametrize(
@@ -127,7 +129,19 @@ async def test_unknown_execution_result_applies_fallback_without_retry(
     assert len(platform.dataplane_requests) == 1
 
 
-@pytest.mark.parametrize("status", [400, 401, 404, 413, 500])
+async def test_unavailable_is_retried_within_the_deadline(
+    client: httpx.AsyncClient, platform: FakePlatform
+) -> None:
+    # The SDK retries what surely did not run the script.
+    answers = iter([invoke_response("unavailable", 503, error="busy"), discount(10)])
+    platform.dataplane = lambda _: next(answers)
+    resp = await client.post(URL, json=CART)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["discount"]["percent"] == 10
+    assert len(platform.dataplane_requests) == 2
+
+
+@pytest.mark.parametrize("status", [400, 401, 404, 413, 500, 502])
 async def test_data_plane_rejecting_the_request_means_no_discount(
     client: httpx.AsyncClient, platform: FakePlatform, status: int
 ) -> None:
@@ -209,16 +223,26 @@ async def test_malformed_invoke_answer_means_no_discount(
 
 @pytest.mark.parametrize(
     "result",
-    [None, {"reason": "x"}, {"discount_percent": 150, "reason": "x"}, {"discount_percent": "10"}],
-    ids=["null", "no-percent", "over-100", "string-percent-no-reason"],
+    [{"reason": "x"}, {"discount_percent": 150, "reason": "x"}, {"discount_percent": "10"}],
+    ids=["no-percent", "over-100", "string-percent-no-reason"],
 )
 async def test_ok_with_a_result_the_shop_cannot_use_means_no_discount(
-    client: httpx.AsyncClient, platform: FakePlatform, result: dict[str, Any] | None
+    client: httpx.AsyncClient, platform: FakePlatform, result: dict[str, Any]
 ) -> None:
     platform.dataplane = lambda _: invoke_response("ok", result=result)
     resp = await client.post(URL, json=CART)
     assert resp.status_code == 200, resp.text
     assert_no_discount(resp.json(), "ok")
+
+
+async def test_ok_without_a_result_is_off_contract(
+    client: httpx.AsyncClient, platform: FakePlatform
+) -> None:
+    # The Invoke contract promises a result on ok; the SDK reports the breach.
+    platform.dataplane = lambda _: invoke_response("ok", result=None)
+    resp = await client.post(URL, json=CART)
+    assert resp.status_code == 200, resp.text
+    assert_no_discount(resp.json(), "error")
 
 
 async def test_unknown_response_fields_are_ignored(
