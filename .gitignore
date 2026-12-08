@@ -13,6 +13,7 @@ dataplane/bin/
 dataplane/modules-tmp/
 control-plane/.venv/
 demo-shop/.venv/
+sdk/python/.venv/
 __pycache__/
 .pytest_cache/
 .mypy_cache/

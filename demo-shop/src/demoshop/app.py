@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
+from wasmhooks import HookClient
 
 from demoshop.catalog import router as catalog_router
 from demoshop.catalog.data import CUSTOMERS, PRODUCTS, SHOPS
@@ -12,7 +13,6 @@ from demoshop.checkout.service import CheckoutService
 from demoshop.console import router as console_router
 from demoshop.console.client import ControlPlaneClient
 from demoshop.errors import install_error_handlers, install_problem_schema
-from demoshop.invoke.client import InvokeClient
 from demoshop.settings import Settings
 
 
@@ -25,7 +25,7 @@ def create_app(
     """Builds the application. This is the only place where components are
     wired together. The transports let tests stand in for the platform."""
     api_key = settings.api_key.get_secret_value()
-    invoke = InvokeClient(settings.dataplane_url, api_key, transport=dataplane_transport)
+    hooks = HookClient(settings.dataplane_url, api_key, transport=dataplane_transport)
     control_plane = ControlPlaneClient(
         settings.control_plane_url,
         api_key,
@@ -34,7 +34,7 @@ def create_app(
     )
     catalog = Catalog(SHOPS, PRODUCTS, CUSTOMERS)
     checkout = CheckoutService(
-        catalog, invoke, hook=settings.discount_hook, deadline_ms=settings.discount_deadline_ms
+        catalog, hooks, hook=settings.discount_hook, deadline_ms=settings.discount_deadline_ms
     )
 
     @asynccontextmanager
@@ -42,7 +42,7 @@ def create_app(
         try:
             yield
         finally:
-            await invoke.aclose()
+            await hooks.aclose()
             await control_plane.aclose()
 
     app = FastAPI(

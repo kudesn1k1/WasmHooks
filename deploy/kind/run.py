@@ -57,7 +57,10 @@ def get_or_create_secret(env, name, generate, kube=KUBE):
 def build_and_load(args, env):
     if not args.skip_build:
         for name, image in LOCAL.items():
-            command(["docker", "build", "-t", image, str(ROOT / name)])
+            args_build = ["docker", "build", "-t", image]
+            if name == "demo-shop":
+                args_build.extend(["--build-context", f"sdk={ROOT / 'sdk' / 'python'}"])
+            command([*args_build, str(ROOT / name)])
     if not args.skip_load:
         for image in STORAGE:
             if subprocess.run(["docker", "image", "inspect", image], stdout=subprocess.DEVNULL,

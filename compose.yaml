@@ -89,7 +89,11 @@ services:
     # Needs an installation key, which exists only after the platform is up:
     # create one with `controlplane apikey create` and pass it as SHOP_API_KEY.
     profiles: ["shop"]
-    build: ./demo-shop
+    build:
+      context: ./demo-shop
+      # The Python SDK, a path dependency of the shop.
+      additional_contexts:
+        sdk: ./sdk/python
     environment:
       DS_API_KEY: ${SHOP_API_KEY:-}
       DS_DATAPLANE_URL: http://dataplane:8080
